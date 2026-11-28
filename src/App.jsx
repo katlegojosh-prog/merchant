@@ -10,6 +10,7 @@ import Activity from './pages/Activity'
 import UpdateBanner from './components/UpdateBanner'
 import { getSession, listActiveProducts, listDoneProducts, signOut } from './lib/store'
 import { identifyUser, reportError } from './lib/monitoring'
+import { trackSessionStart } from './lib/track'
 
 export default function App() {
   const [session, setSession] = useState(null)
@@ -57,6 +58,11 @@ export default function App() {
   useEffect(() => {
     identifyUser(session)
   }, [session])
+
+  // One session_start per signed-in session (REFINER M-001).
+  useEffect(() => {
+    if (session?.id) trackSessionStart()
+  }, [session?.id])
 
   useEffect(() => {
     if (session) refresh()
