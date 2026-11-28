@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from './supabaseClient'
 import { scheduleExpiryReminder } from './notifications'
 import { rememberImage } from './format'
+import { trackProductAdded, trackProductEdited, trackStatusChanged } from './track'
 
 const LOCAL_PRODUCTS = 'merchant-products'
 const LOCAL_SESSION = 'merchant-session'
@@ -370,6 +371,12 @@ export async function addProduct(product) {
     to_status: 'in-stock',
   })
 
+  await trackProductAdded({
+    name: item.name,
+    hasBarcode: Boolean(item.barcode),
+    viaCamera: Boolean(product?.via_camera),
+  })
+
   scheduleExpiryReminder({
     name: item.name,
     quantity: item.quantity,
@@ -411,6 +418,8 @@ export async function updateProduct(id, { name, size, quantity, expiry_date, bar
     action: 'updated',
     to_status: patch.status || null,
   })
+
+  await trackProductEdited({ name: patch.name, toStatus: patch.status || null })
 
   if (!patch.status || ACTIVE_STATUSES.includes(patch.status)) {
     scheduleExpiryReminder({
@@ -468,6 +477,15 @@ export async function closeProduct(product, status) {
     from_status: fromStatus,
     to_status: status,
   })
+
+  await trackStatusChanged({
+    productId: id,
+    name,
+    fromStatus,
+    toStatus: status,
+    daysToExpiry:
+      typeof product === 'object' && product?.expiry_date ? daysLeft(product.expiry_date) : null,
+  })
 }
 
 /** Put a closed-out product back on the shelf. */
@@ -511,6 +529,15 @@ export async function reopenProduct(product) {
     action: 'reopened',
     from_status: fromStatus,
     to_status: 'in-stock',
+  })
+
+  await trackStatusChanged({
+    productId: id,
+    name,
+    fromStatus,
+    toStatus: 'in-stock',
+    daysToExpiry:
+      typeof product === 'object' && product?.expiry_date ? daysLeft(product.expiry_date) : null,
   })
 }
 

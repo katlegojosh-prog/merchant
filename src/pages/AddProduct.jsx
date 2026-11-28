@@ -3,6 +3,7 @@ import { Minus, Plus, Scan } from 'lucide-react'
 import Scanner from '../components/Scanner'
 import ProductThumb from '../components/ProductThumb'
 import { addProduct, lookupBarcode } from '../lib/store'
+import { trackBarcodeFail, trackBarcodeSuccess, trackCameraOpened } from '../lib/track'
 
 function todayISO() {
   const d = new Date()
@@ -20,9 +21,11 @@ export default function AddProduct({ onCancel, onSaved }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [size, setSize] = useState('')
+  const [scanned, setScanned] = useState(false)
 
   async function handleScan(code) {
     setScanning(false)
+    setScanned(true)
     setBarcode(code)
     setNote('Looking up product…')
     try {
@@ -31,11 +34,14 @@ export default function AddProduct({ onCancel, onSaved }) {
         setName(result.name)
         const meta = [result.brands, result.packSize].filter(Boolean).join(' · ')
         setNote(`Found on OpenFoodFacts${meta ? ` — ${meta}` : ''}`)
+        trackBarcodeSuccess(code)
       } else {
         setNote('No product found for that barcode — type the name.')
+        trackBarcodeFail(code, 'not_found')
       }
     } catch {
       setNote('Lookup failed — type the name.')
+      trackBarcodeFail(code, 'lookup_failed')
     }
   }
 
@@ -59,6 +65,7 @@ export default function AddProduct({ onCancel, onSaved }) {
         quantity,
         expiry_date: expiry,
         barcode: barcode.trim(),
+        via_camera: scanned,
       })
       onSaved(trimmedName)
     } catch (err) {
@@ -157,7 +164,14 @@ export default function AddProduct({ onCancel, onSaved }) {
           />
         </div>
 
-        <button type="button" onClick={() => setScanning(true)} className="btn-ghost-inset focus-ring">
+        <button
+          type="button"
+          onClick={() => {
+            setScanning(true)
+            trackCameraOpened()
+          }}
+          className="btn-ghost-inset focus-ring"
+        >
           <Scan className="h-4 w-4 text-stone-300" /> Scan barcode
         </button>
         {barcode && <p className="text-[11px] text-stone-500">Barcode: {barcode}</p>}

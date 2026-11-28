@@ -4,6 +4,7 @@ import { copyText } from '../lib/clipboard'
 import { shortDate } from '../lib/format'
 import { buildDigestText, groupByUrgency, todayLabel } from '../lib/report'
 import { daysLabel, expiryTone } from '../lib/store'
+import { trackDigestCopied } from '../lib/track'
 
 export default function Digest({ products, onBack }) {
   const [toast, setToast] = useState('')
@@ -19,6 +20,7 @@ export default function Digest({ products, onBack }) {
 
   async function copy() {
     const ok = await copyText(text)
+    if (ok) trackDigestCopied({ itemCount: products.length, urgentCount: urgent })
     flash(ok ? 'Digest copied' : 'Could not copy the digest.')
   }
 
