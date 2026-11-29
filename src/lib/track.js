@@ -7,10 +7,30 @@
 import { supabase, isSupabaseConfigured } from './supabaseClient'
 
 /**
+ * engagement_events.shop_id and .product_id are uuid columns: a demo id or a
+ * bad paste would reject the whole insert, so anything not a uuid becomes null.
+ */
+function uuid(value) {
+  const text = typeof value === 'string' ? value.trim() : ''
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text) ? text : null
+}
+
+/**
+ * One deployment serves one shop, so every event it records carries that shop's
+ * id. Set VITE_SHOP_ID to the shop uuid; without it events keep shop_id null.
+ */
+const SHOP_ID = uuid(import.meta.env.VITE_SHOP_ID)
+
+/** The id columns of an event row, normalised in one place. */
+export function trackingIds({ productId = null, shopId = SHOP_ID } = {}) {
+  return { product_id: uuid(productId), shop_id: uuid(shopId) }
+}
+
+/**
  * Record one event for the signed-in staff member.
  * Silently does nothing in demo mode (no Supabase), when signed out, or on failure.
  */
-export async function track(eventType, { productId = null, metadata = {} } = {}) {
+export async function track(eventType, { productId = null, shopId = SHOP_ID, metadata = {} } = {}) {
   if (!isSupabaseConfigured || !supabase) return
   try {
     const {
@@ -21,7 +41,7 @@ export async function track(eventType, { productId = null, metadata = {} } = {})
     await supabase.from('engagement_events').insert({
       user_id: user.id,
       event_type: eventType,
-      product_id: productId,
+      ...trackingIds({ productId, shopId }),
       metadata,
     })
   } catch {
@@ -31,8 +51,8 @@ export async function track(eventType, { productId = null, metadata = {} } = {})
 
 export const trackSessionStart = () => track('session_start')
 
-export const trackProductAdded = ({ name, hasBarcode = false, viaCamera = false } = {}) =>
-  track('product_added', { metadata: { name, has_barcode: hasBarcode, via_camera: viaCamera } })
+export const trackProductAdded = ({ productId = null, name, hasBarcode = false, viaCamera = false } = {}) =>
+  track('product_added', { productId, metadata: { name, has_barcode: hasBarcode, via_camera: viaCamera } })
 
 export const trackProductEdited = ({ name, toStatus = null } = {}) =>
   track('product_edited', { metadata: { name, to_status: toStatus } })
