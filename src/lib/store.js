@@ -356,22 +356,27 @@ export async function addProduct(product) {
   if (!me.id) throw new Error('Sign in again to save products.')
 
   const payload = { ...item, status: 'in-stock', created_by: me.id, updated_by: me.email }
-  let { error } = await supabase.from('products').insert(payload)
+  // select('id'): the new row's id is what product_added and the audit trail point at.
+  let { data, error } = await supabase.from('products').insert(payload).select('id').single()
 
   // Schema drift guard: older databases have no updated_by column.
   if (error && /updated_by/i.test(error.message)) {
     const { updated_by, ...rest } = payload
-    ;({ error } = await supabase.from('products').insert(rest))
+    ;({ data, error } = await supabase.from('products').insert(rest).select('id').single())
   }
   if (error) throw new Error(error.message)
 
+  const productId = data?.id ?? null
+
   await recordEvent({
+    product_id: productId,
     product_name: item.name,
     action: 'created',
     to_status: 'in-stock',
   })
 
   await trackProductAdded({
+    productId,
     name: item.name,
     hasBarcode: Boolean(item.barcode),
     viaCamera: Boolean(product?.via_camera),
